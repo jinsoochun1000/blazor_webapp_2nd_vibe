@@ -1,0 +1,275 @@
+@page "/assets"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject AssetManagementViewModel VM
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Step 1 · 설비 자산 관리 (CRUD) · SmartFactory</PageTitle>
+
+<div class="tutorial-banner">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+        <div>
+            <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="fw-bold">
+                [Tutorial Step 1 · Hybrid Data Access (Dapper 조회 + EF Core 10 CUD 트랜잭션)]
+            </MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                목록 필터링 조회는 <strong>Dapper</strong> 다중 조인(<code>ASSETS + ASSET_CATEGORIES + SYS_USERS</code>)을 사용하고, 신규 등록/수정/삭제 및 감사 로그는 <strong>EF Core 10</strong>(<code>IDbContextFactory&lt;AppDbContext&gt;</code>)으로 안전하게 처리합니다.
+            </MudText>
+        </div>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Add"
+                   OnClick="@OpenCreateDialogAsync">
+            신규 설비 등록
+        </MudButton>
+    </MudStack>
+</div>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <MudGrid Spacing="2" Class="align-center">
+        <MudItem xs="12" sm="4">
+            <MudTextField @bind-Value="VM.SearchKeyword"
+                          Label="설비코드 / 설비명 / 위치 검색"
+                          Placeholder="예: CNC, 로봇, 제1공장..."
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          OnKeyUp="@OnSearchKeyUpAsync" />
+        </MudItem>
+        <MudItem xs="12" sm="3">
+            <MudSelect T="long?"
+                       @bind-Value="VM.SelectedCategoryId"
+                       Label="카테고리 필터"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Clearable="true">
+                @foreach (var cat in VM.Categories)
+                {
+                    <MudSelectItem T="long?" Value="@((long?)cat.CategoryId)">@cat.CategoryName</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="3">
+            <MudSelect T="string"
+                       @bind-Value="VM.SelectedStatus"
+                       Label="가동 상태 필터"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Clearable="true">
+                <MudSelectItem T="string" Value="@("RUNNING")">정상 가동 (RUNNING)</MudSelectItem>
+                <MudSelectItem T="string" Value="@("MAINTENANCE")">계획 점검 (MAINTENANCE)</MudSelectItem>
+                <MudSelectItem T="string" Value="@("STOPPED")">대기/정지 (STOPPED)</MudSelectItem>
+                <MudSelectItem T="string" Value="@("FAULT")">장애/고장 (FAULT)</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="2" Class="d-flex gap-2">
+            <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="@VM.SearchAsync" FullWidth="true">
+                조회
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="@VM.ResetFilterAsync">
+                초기화
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudPaper Elevation="2" Class="pa-4">
+    <MudTable Items="@VM.Assets"
+              Loading="@VM.IsLoading"
+              Hover="true"
+              Dense="true"
+              Striped="true"
+              Elevation="0">
+        <HeaderContent>
+            <MudTh>설비 코드</MudTh>
+            <MudTh>설비명 / 모델</MudTh>
+            <MudTh>카테고리</MudTh>
+            <MudTh>설치 위치</MudTh>
+            <MudTh>담당자</MudTh>
+            <MudTh>도입 금액</MudTh>
+            <MudTh>상태</MudTh>
+            <MudTh Style="text-align:right;">관리 액션</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="설비 코드"><code>@context.AssetCode</code></MudTd>
+            <MudTd DataLabel="설비명">
+                <div class="fw-bold">@context.AssetName</div>
+                <div style="font-size:0.76rem; color:#64748b;">@(context.Manufacturer ?? "-") · @(context.ModelName ?? "-")</div>
+            </MudTd>
+            <MudTd DataLabel="카테고리">@context.CategoryName</MudTd>
+            <MudTd DataLabel="설치 위치">@context.Location</MudTd>
+            <MudTd DataLabel="담당자">@(context.ManagerName ?? "미지정")</MudTd>
+            <MudTd DataLabel="도입 금액">@context.PurchaseCost.ToString("N0")원</MudTd>
+            <MudTd DataLabel="상태">
+                <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Status)">
+                    @GetStatusLabel(context.Status)
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="관리 액션" Style="text-align:right;">
+                <MudTooltip Text="설비 수정">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Size="Size.Small"
+                                   Color="Color.Primary"
+                                   OnClick="@(() => OpenEditDialogAsync(context))" />
+                </MudTooltip>
+                <MudTooltip Text="설비 삭제">
+                    <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
+                                   Size="Size.Small"
+                                   Color="Color.Error"
+                                   OnClick="@(() => DeleteAssetAsync(context))" />
+                </MudTooltip>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Typo="Typo.body2" Class="pa-4 text-center mud-text-secondary">
+                조건에 일치하는 설비 자산이 없습니다.
+            </MudText>
+        </NoRecordsContent>
+        <PagerContent>
+            <MudTablePager PageSizeOptions="new int[] { 10, 20, 50 }" />
+        </PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await VM.InitializeAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"설비 목록 조회 오류: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task OnSearchKeyUpAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await VM.SearchAsync();
+        }
+    }
+
+    private async Task OpenCreateDialogAsync()
+    {
+        var dto = new AssetUpsertDto
+        {
+            AssetCode = $"AST-NEW-{Random.Shared.Next(100, 999)}",
+            CategoryId = VM.Categories.FirstOrDefault()?.CategoryId ?? 1,
+            Status = "RUNNING",
+            Location = "제1공장 스마트가공라인",
+            PurchaseDate = DateTime.Today,
+            PurchaseCost = 120000000
+        };
+
+        await ShowAssetDialogAsync(dto, isEdit: false);
+    }
+
+    private async Task OpenEditDialogAsync(AssetListItemDto item)
+    {
+        var dto = new AssetUpsertDto
+        {
+            AssetId = item.AssetId,
+            AssetCode = item.AssetCode,
+            AssetName = item.AssetName,
+            CategoryId = item.CategoryId,
+            ModelName = item.ModelName,
+            Manufacturer = item.Manufacturer,
+            SerialNumber = item.SerialNumber,
+            Location = item.Location,
+            PurchaseDate = item.PurchaseDate,
+            PurchaseCost = item.PurchaseCost,
+            Status = item.Status,
+            ManagerUserId = item.ManagerUserId,
+            Description = item.Description
+        };
+
+        await ShowAssetDialogAsync(dto, isEdit: true);
+    }
+
+    private async Task ShowAssetDialogAsync(AssetUpsertDto model, bool isEdit)
+    {
+        var parameters = new DialogParameters<AssetDialog>
+        {
+            { x => x.Model, model },
+            { x => x.Categories, VM.Categories },
+            { x => x.Users, VM.Users }
+        };
+
+        var dialog = await DialogService.ShowAsync<AssetDialog>(
+            isEdit ? "설비 자산 수정" : "신규 설비 등록",
+            parameters);
+
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: AssetUpsertDto savedDto })
+        {
+            try
+            {
+                var (userName, userId) = await GetCurrentActorAsync();
+                await VM.SaveAssetAsync(savedDto, userName, userId);
+                Snackbar.Add(isEdit
+                    ? $"설비 [{savedDto.AssetCode}] 정보가 수정되었습니다."
+                    : $"신규 설비 [{savedDto.AssetCode}]가 Oracle DB에 등록되었습니다.",
+                    Severity.Success);
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"설비 저장 실패: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task DeleteAssetAsync(AssetListItemDto item)
+    {
+        var confirm = await DialogService.ShowMessageBoxAsync(
+            "설비 자산 삭제 확인",
+            $"[{item.AssetCode}] {item.AssetName} 설비를 삭제하시겠습니까?",
+            yesText: "삭제",
+            cancelText: "취소");
+
+        if (confirm == true)
+        {
+            try
+            {
+                var (userName, userId) = await GetCurrentActorAsync();
+                await VM.DeleteAssetAsync(item.AssetId, userName, userId);
+                Snackbar.Add($"설비 [{item.AssetCode}]가 삭제되었습니다.", Severity.Info);
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add(ex.Message, Severity.Warning);
+            }
+        }
+    }
+
+    private async Task<(string UserName, long? UserId)> GetCurrentActorAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        var name = state.User.Identity?.Name ?? "관리자";
+        var idStr = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return (name, long.TryParse(idStr, out var id) ? id : 1L);
+    }
+
+    private static Color GetStatusColor(string status) => status switch
+    {
+        "RUNNING" => Color.Success,
+        "MAINTENANCE" => Color.Info,
+        "FAULT" => Color.Error,
+        _ => Color.Default
+    };
+
+    private static string GetStatusLabel(string status) => status switch
+    {
+        "RUNNING" => "정상 가동",
+        "MAINTENANCE" => "계획 점검",
+        "STOPPED" => "대기/정지",
+        "FAULT" => "장애/고장",
+        _ => status
+    };
+}

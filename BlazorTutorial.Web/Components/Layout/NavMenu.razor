@@ -1,0 +1,35 @@
+<div class="pa-4">
+    <MudText Typo="Typo.caption" Class="mud-text-secondary fw-bold">SMART FACTORY PORTAL</MudText>
+</div>
+
+<MudNavMenu Color="Color.Info" Margin="Margin.Dense" Rounded="true" Class="px-2">
+    <MudNavLink Href="/dashboard" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">
+        통합 관제 대시보드
+    </MudNavLink>
+
+    <MudDivider Class="my-3" />
+    <div class="px-3 pb-1">
+        <MudText Typo="Typo.caption" Style="color:#94A3B8; font-weight:600;">TUTORIAL &amp; MES MODULES</MudText>
+    </div>
+
+    <MudNavLink Href="/assets" Icon="@Icons.Material.Filled.PrecisionManufacturing">
+        Step 1 · 설비 자산 관리 (CRUD)
+    </MudNavLink>
+
+    <MudNavLink Href="/workorders" Icon="@Icons.Material.Filled.BuildCircle">
+        Step 2 · 작업 오더 &amp; 예비부품
+    </MudNavLink>
+
+    <MudNavLink Href="/telemetry" Icon="@Icons.Material.Filled.Sensors">
+        Step 3 · 실시간 센서 &amp; SignalR
+    </MudNavLink>
+
+    <MudNavLink Href="/tutorial" Icon="@Icons.Material.Filled.School">
+        Step 4 · Blazor 아키텍처 실습실
+    </MudNavLink>
+
+    <MudDivider Class="my-4" />
+    <MudNavLink Href="/auth/logout" Icon="@Icons.Material.Filled.Logout" IconColor="Color.Error">
+        로그아웃 (로그인 화면)
+    </MudNavLink>
+</MudNavMenu>

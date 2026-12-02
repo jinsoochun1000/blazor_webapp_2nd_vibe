@@ -1,0 +1,159 @@
+<MudDialog>
+    <TitleContent>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudIcon Icon="@Icons.Material.Filled.BuildCircle" Color="Color.Primary" />
+            <MudText Typo="Typo.h6" Class="fw-bold">
+                @(Model.WorkOrderId is > 0 ? $"작업 오더 수정 ({Model.WorkOrderNo})" : "신규 정비 작업 오더 발행")
+            </MudText>
+        </MudStack>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="_isValid">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="long"
+                               @bind-Value="Model.AssetId"
+                               Label="대상 설비 (ASSET_ID)"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Required="true">
+                        @foreach (var asset in AssetList)
+                        {
+                            <MudSelectItem T="long" Value="@asset.AssetId">[@asset.AssetCode] @asset.AssetName</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="string"
+                               @bind-Value="Model.OrderType"
+                               Label="오더 유형 (ORDER_TYPE)"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense">
+                        <MudSelectItem T="string" Value="@("PREVENTIVE")">예방 정비 (PREVENTIVE)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("CORRECTIVE")">긴급 사후 보수 (CORRECTIVE)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("INSPECTION")">법정 정기 검사 (INSPECTION)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("UPGRADE")">성능 개선/개조 (UPGRADE)</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Model.Title"
+                                  Label="작업 오더 제목 (TITLE)"
+                                  Placeholder="예: 5축 가공기 스핀들 진동 점검 및 베어링 교체"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Required="true"
+                                  RequiredError="작업 제목을 입력하세요." />
+                </MudItem>
+
+                <MudItem xs="12" sm="4">
+                    <MudSelect T="string"
+                               @bind-Value="Model.Priority"
+                               Label="우선순위 (PRIORITY)"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense">
+                        <MudSelectItem T="string" Value="@("LOW")">낮음 (LOW)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("MEDIUM")">보통 (MEDIUM)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("HIGH")">높음 (HIGH)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("CRITICAL")">긴급 위험 (CRITICAL)</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudSelect T="string"
+                               @bind-Value="Model.Status"
+                               Label="진행 상태 (STATUS)"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense">
+                        <MudSelectItem T="string" Value="@("REQUESTED")">접수 요청 (REQUESTED)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("ASSIGNED")">엔지니어 배정 (ASSIGNED)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("IN_PROGRESS")">작업 진행중 (IN_PROGRESS)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("COMPLETED")">작업 완료 (COMPLETED)</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudSelect T="long?"
+                               @bind-Value="Model.AssignedTo"
+                               Label="배정 엔지니어 (ASSIGNED_TO)"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Clearable="true">
+                        @foreach (var user in Users)
+                        {
+                            <MudSelectItem T="long?" Value="@((long?)user.UserId)">@user.UserName (@user.Position)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudNumericField T="decimal?"
+                                     @bind-Value="Model.LaborHours"
+                                     Label="투입 공수 (시간, LABOR_HOURS)"
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField T="decimal"
+                                     @bind-Value="Model.TotalCost"
+                                     Label="총 소요 비용 (원, TOTAL_COST)"
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense"
+                                     Format="N0" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Model.Description"
+                                  Label="상세 작업 지시 내용 (DESCRIPTION)"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Lines="2" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Model.CompletionNotes"
+                                  Label="완료/조치 결과 코멘트 (COMPLETION_NOTES)"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Lines="2" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@Cancel" Variant="Variant.Text">취소</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="@SubmitAsync">
+            작업 오더 저장
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public WorkOrderUpsertDto Model { get; set; } = new();
+
+    [Parameter]
+    public IReadOnlyList<AssetListItemDto> AssetList { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<UserLookupDto> Users { get; set; } = [];
+
+    private MudForm? _form;
+    private bool _isValid;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SubmitAsync()
+    {
+        if (_form is not null)
+        {
+            await _form.ValidateAsync();
+            if (!_isValid)
+            {
+                return;
+            }
+        }
+        MudDialog.Close(DialogResult.Ok(Model));
+    }
+}

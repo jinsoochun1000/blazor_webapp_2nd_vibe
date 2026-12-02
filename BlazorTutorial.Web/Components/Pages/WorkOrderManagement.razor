@@ -1,0 +1,306 @@
+@page "/workorders"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject WorkOrderViewModel VM
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Step 2 · 작업 오더 &amp; 예비부품 · SmartFactory</PageTitle>
+
+<div class="tutorial-banner">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+        <div>
+            <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="fw-bold">
+                [Tutorial Step 2 · 정비 작업 오더(WORK_ORDERS) 상태 워크플로우 &amp; 예비부품(SPARE_PARTS) 재고 관리]
+            </MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                Dapper로 <code>WORK_ORDERS</code>(CLOB 포함)와 <code>SPARE_PARTS</code>를 패칭하고, EF Core 10으로 오더 발행 및 상태 전이(<code>REQUESTED → ASSIGNED → IN_PROGRESS → COMPLETED</code>)를 트랜잭션으로 처리합니다.
+            </MudText>
+        </div>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.AddTask"
+                   OnClick="@OpenCreateDialogAsync">
+            신규 작업 오더 발행
+        </MudButton>
+    </MudStack>
+</div>
+
+<MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-4">
+    <MudTabPanel Text="정비 작업 오더 (WORK_ORDERS)" Icon="@Icons.Material.Filled.Assignment">
+        <MudGrid Spacing="2" Class="align-center mb-3">
+            <MudItem xs="12" sm="4">
+                <MudSelect T="string"
+                           @bind-Value="VM.StatusFilter"
+                           Label="진행 상태 필터"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Clearable="true">
+                    <MudSelectItem T="string" Value="@("REQUESTED")">접수 요청 (REQUESTED)</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("ASSIGNED")">엔지니어 배정 (ASSIGNED)</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("IN_PROGRESS")">작업 진행중 (IN_PROGRESS)</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("COMPLETED")">작업 완료 (COMPLETED)</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudSelect T="string"
+                           @bind-Value="VM.PriorityFilter"
+                           Label="우선순위 필터"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Clearable="true">
+                    <MudSelectItem T="string" Value="@("CRITICAL")">긴급 위험 (CRITICAL)</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("HIGH")">높음 (HIGH)</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("MEDIUM")">보통 (MEDIUM)</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("LOW")">낮음 (LOW)</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="4" Class="d-flex gap-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="@VM.FilterAsync">
+                    필터 적용
+                </MudButton>
+                <MudButton Variant="Variant.Outlined" OnClick="@ResetFilterAsync">
+                    전체 보기
+                </MudButton>
+            </MudItem>
+        </MudGrid>
+
+        <MudTable Items="@VM.WorkOrders"
+                  Loading="@VM.IsLoading"
+                  Hover="true"
+                  Dense="true"
+                  Striped="true"
+                  Elevation="0">
+            <HeaderContent>
+                <MudTh>오더 번호</MudTh>
+                <MudTh>대상 설비</MudTh>
+                <MudTh>유형</MudTh>
+                <MudTh>작업 제목</MudTh>
+                <MudTh>담당자</MudTh>
+                <MudTh>우선순위</MudTh>
+                <MudTh>상태</MudTh>
+                <MudTh>비용</MudTh>
+                <MudTh Style="text-align:right;">워크플로우 액션</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="오더 번호"><code>@context.WorkOrderNo</code></MudTd>
+                <MudTd DataLabel="대상 설비">
+                    <div class="fw-bold">@context.AssetName</div>
+                    <div style="font-size:0.75rem; color:#64748b;">@context.AssetCode</div>
+                </MudTd>
+                <MudTd DataLabel="유형">@context.OrderType</MudTd>
+                <MudTd DataLabel="작업 제목">
+                    <div class="fw-bold">@context.Title</div>
+                    @if (!string.IsNullOrWhiteSpace(context.CompletionNotes))
+                    {
+                        <div style="font-size:0.75rem; color:#10b981;">조치: @context.CompletionNotes</div>
+                    }
+                </MudTd>
+                <MudTd DataLabel="담당자">@(context.AssignedToName ?? "미배정")</MudTd>
+                <MudTd DataLabel="우선순위">
+                    <MudChip T="string" Size="Size.Small" Color="@GetPriorityColor(context.Priority)">@context.Priority</MudChip>
+                </MudTd>
+                <MudTd DataLabel="상태">
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@GetStatusColor(context.Status)">
+                        @context.Status
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="비용">@context.TotalCost.ToString("N0")원</MudTd>
+                <MudTd DataLabel="워크플로우 액션" Style="text-align:right;">
+                    @if (context.Status is "REQUESTED" or "ASSIGNED")
+                    {
+                        <MudButton Size="Size.Small"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Warning"
+                                   Class="mr-1"
+                                   OnClick="@(() => QuickStatusAsync(context, "IN_PROGRESS"))">
+                            작업 착수
+                        </MudButton>
+                    }
+                    @if (context.Status == "IN_PROGRESS")
+                    {
+                        <MudButton Size="Size.Small"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Success"
+                                   Class="mr-1"
+                                   OnClick="@(() => QuickStatusAsync(context, "COMPLETED"))">
+                            완료 처리
+                        </MudButton>
+                    }
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Size="Size.Small"
+                                   Color="Color.Primary"
+                                   OnClick="@(() => OpenEditDialogAsync(context))" />
+                </MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new int[] { 10, 20, 50 }" />
+            </PagerContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="예비부품 재고 현황 (SPARE_PARTS)" Icon="@Icons.Material.Filled.Inventory2">
+        <MudTable Items="@VM.SpareParts" Hover="true" Dense="true" Striped="true" Elevation="0">
+            <HeaderContent>
+                <MudTh>부품 코드</MudTh>
+                <MudTh>부품명 / 규격</MudTh>
+                <MudTh>보관 위치</MudTh>
+                <MudTh>단가</MudTh>
+                <MudTh>현재고</MudTh>
+                <MudTh>안전재고</MudTh>
+                <MudTh>재고 상태</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="부품 코드"><code>@context.PartCode</code></MudTd>
+                <MudTd DataLabel="부품명">
+                    <div class="fw-bold">@context.PartName</div>
+                    <div style="font-size:0.75rem; color:#64748b;">@(context.Specification ?? "-")</div>
+                </MudTd>
+                <MudTd DataLabel="보관 위치">@(context.StorageLocation ?? "-")</MudTd>
+                <MudTd DataLabel="단가">@context.UnitPrice.ToString("N0")원</MudTd>
+                <MudTd DataLabel="현재고"><strong>@context.StockQty</strong> @context.Unit</MudTd>
+                <MudTd DataLabel="안전재고">@context.SafetyQty @context.Unit</MudTd>
+                <MudTd DataLabel="재고 상태">
+                    @if (context.IsLowStock)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.Warning">
+                            안전재고 미달 (발주 필요)
+                        </MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success">정상 보유</MudChip>
+                    }
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await VM.InitializeAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"작업 오더 로드 실패: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task ResetFilterAsync()
+    {
+        VM.StatusFilter = null;
+        VM.PriorityFilter = null;
+        await VM.FilterAsync();
+    }
+
+    private async Task OpenCreateDialogAsync()
+    {
+        var dto = new WorkOrderUpsertDto
+        {
+            AssetId = VM.Assets.FirstOrDefault()?.AssetId ?? 1,
+            OrderType = "PREVENTIVE",
+            Priority = "HIGH",
+            Status = "ASSIGNED",
+            AssignedTo = VM.Users.FirstOrDefault()?.UserId,
+            LaborHours = 4,
+            TotalCost = 350000
+        };
+        await ShowDialogAsync(dto, isEdit: false);
+    }
+
+    private async Task OpenEditDialogAsync(WorkOrderListItemDto item)
+    {
+        var dto = new WorkOrderUpsertDto
+        {
+            WorkOrderId = item.WorkOrderId,
+            WorkOrderNo = item.WorkOrderNo,
+            AssetId = item.AssetId,
+            OrderType = item.OrderType,
+            Priority = item.Priority,
+            Title = item.Title,
+            Description = item.Description,
+            Status = item.Status,
+            RequestedBy = item.RequestedBy,
+            AssignedTo = item.AssignedTo,
+            ScheduledStart = item.ScheduledStart,
+            ScheduledEnd = item.ScheduledEnd,
+            LaborHours = item.LaborHours,
+            TotalCost = item.TotalCost,
+            CompletionNotes = item.CompletionNotes
+        };
+        await ShowDialogAsync(dto, isEdit: true);
+    }
+
+    private async Task ShowDialogAsync(WorkOrderUpsertDto model, bool isEdit)
+    {
+        var parameters = new DialogParameters<WorkOrderDialog>
+        {
+            { x => x.Model, model },
+            { x => x.AssetList, VM.Assets },
+            { x => x.Users, VM.Users }
+        };
+
+        var dialog = await DialogService.ShowAsync<WorkOrderDialog>(
+            isEdit ? "작업 오더 수정" : "신규 작업 오더 발행",
+            parameters);
+
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: WorkOrderUpsertDto saved })
+        {
+            try
+            {
+                var (userName, userId) = await GetCurrentActorAsync();
+                await VM.SaveWorkOrderAsync(saved, userName, userId);
+                Snackbar.Add(isEdit ? "작업 오더가 수정되었습니다." : "신규 작업 오더가 발행되었습니다.", Severity.Success);
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"작업 오더 저장 실패: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task QuickStatusAsync(WorkOrderListItemDto item, string nextStatus)
+    {
+        try
+        {
+            var (userName, userId) = await GetCurrentActorAsync();
+            var note = nextStatus == "COMPLETED" ? $"{userName} 엔지니어 현장 조치 및 시운전 완료" : null;
+            await VM.ChangeStatusAsync(item.WorkOrderId, nextStatus, note, userName, userId);
+            Snackbar.Add($"오더 [{item.WorkOrderNo}] 상태가 '{nextStatus}'(으)로 변경되었습니다.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"상태 변경 실패: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task<(string UserName, long? UserId)> GetCurrentActorAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        var name = state.User.Identity?.Name ?? "관리자";
+        var idStr = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return (name, long.TryParse(idStr, out var id) ? id : 1L);
+    }
+
+    private static Color GetPriorityColor(string priority) => priority switch
+    {
+        "CRITICAL" => Color.Error,
+        "HIGH" => Color.Warning,
+        "MEDIUM" => Color.Info,
+        _ => Color.Success
+    };
+
+    private static Color GetStatusColor(string status) => status switch
+    {
+        "IN_PROGRESS" => Color.Warning,
+        "ASSIGNED" => Color.Info,
+        "COMPLETED" => Color.Success,
+        _ => Color.Default
+    };
+}

@@ -1,0 +1,87 @@
+## ==========================================
+## 1. 빌드 결과물 및 임시 파일 (Build Artifacts)
+## ==========================================
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+build/
+
+## MSBuild 바이너리 로그
+*.binlog
+
+## NuGet 패키지 및 패키지 캐시
+*.nupkg
+*.snupkg
+**/packages/
+!**/packages/build/
+project.lock.json
+project.assets.json
+
+## ==========================================
+## 2. Visual Studio 및 IDE 환경 설정
+## ==========================================
+.vs/
+*.user
+*.userosscache
+*.sln.docstates
+*.suo
+
+## Visual Studio Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+## JetBrains Rider
+.idea/
+*.sln.iml
+
+## ==========================================
+## 3. ASP.NET Core Web API 관련
+## ==========================================
+# 게시(Publish) 결과물
+[Pp]ublish/
+publish/
+
+# OpenAPI / Swagger 캐시 및 임시 파일
+.swagger-codegen/
+
+# IIS Express 설정 및 로컬 SSL 인증서 바인딩
+.vs/**/config/applicationhost.config
+
+# 로컬 개발 환경 설정 (DB 연결 문자열, API Key 등 보안 정보 분리 시 사용)
+# 팀 정책에 따라 공유가 필요하다면 아래 항목의 주석(#)을 해제하거나 유지하십시오.
+# appsettings.Development.json
+# appsettings.Local.json
+
+## ==========================================
+## 4. WPF / XAML 관련 캐시 및 디자이너 파일
+## ==========================================
+# XAML 디자이너 섀도 캐시
+_ReSharper*/
+*.[Dd]esigner.cs.backup
+
+## ==========================================
+## 5. 테스트 및 코드 분석 결과물
+## ==========================================
+TestResults/
+[Tt]est[Rr]esult*/
+*.trx
+*.coverage
+*.coveragexml
+
+## ==========================================
+## 6. OS 및 시스템 임시 파일
+## ==========================================
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS / Linux (크로스 플랫폼 개발 시)
+.DS_Store
+._*

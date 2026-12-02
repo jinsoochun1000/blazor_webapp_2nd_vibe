@@ -1,0 +1,102 @@
+@inherits LayoutComponentBase
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<MudThemeProvider Theme="_enterpriseTheme" @bind-IsDarkMode="_isDarkMode" />
+<MudPopoverProvider />
+<MudDialogProvider FullWidth="true" MaxWidth="MaxWidth.Medium" CloseButton="true" BackdropClick="false" />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1" Dense="false" Class="px-4">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@ToggleDrawer" />
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="ml-2">
+            <MudIcon Icon="@Icons.Material.Filled.PrecisionManufacturing" Color="Color.Primary" Size="Size.Medium" />
+            <MudText Typo="Typo.h6" Class="fw-bold">SmartFactory CMMS</MudText>
+            <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">Blazor .NET 10 Tutorial</MudChip>
+        </MudStack>
+
+        <MudSpacer />
+
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Text" Icon="@Icons.Material.Filled.Storage">
+                Oracle 21c (XEPDB1 · USER23)
+            </MudChip>
+
+            <AuthorizeView>
+                <Authorized>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Filled" Icon="@Icons.Material.Filled.VerifiedUser">
+                        @context.User.Identity?.Name (@(context.User.FindFirst("Position")?.Value ?? "엔지니어"))
+                    </MudChip>
+                    <MudTooltip Text="로그아웃">
+                        <MudIconButton Icon="@Icons.Material.Filled.Logout"
+                                       Color="Color.Error"
+                                       Href="/auth/logout" />
+                    </MudTooltip>
+                </Authorized>
+            </AuthorizeView>
+
+            <MudTooltip Text="@(_isDarkMode ? "라이트 모드 전환" : "다크 모드 전환")">
+                <MudIconButton Icon="@(_isDarkMode ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
+                               Color="Color.Inherit"
+                               OnClick="@ToggleDarkMode" />
+            </MudTooltip>
+        </MudStack>
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="2" Variant="DrawerVariant.Responsive" Width="270px">
+        <NavMenu />
+    </MudDrawer>
+
+    <MudMainContent Class="pt-20 pb-8 px-6">
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _drawerOpen = true;
+    private bool _isDarkMode = false;
+
+    private readonly MudTheme _enterpriseTheme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#1E40AF",
+            Secondary = "#0EA5E9",
+            AppbarBackground = "#0F172A",
+            AppbarText = "#F8FAFC",
+            Background = "#F1F5F9",
+            Surface = "#FFFFFF",
+            DrawerBackground = "#0F172A",
+            DrawerText = "#E2E8F0",
+            DrawerIcon = "#38BDF8",
+            Success = "#10B981",
+            Warning = "#F59E0B",
+            Error = "#EF4444",
+            Info = "#3B82F6"
+        },
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#38BDF8",
+            Secondary = "#818CF8",
+            AppbarBackground = "#020617",
+            Background = "#0F172A",
+            Surface = "#1E293B",
+            DrawerBackground = "#020617",
+            DrawerText = "#E2E8F0",
+            DrawerIcon = "#38BDF8"
+        },
+        Typography = new Typography
+        {
+            Default = new DefaultTypography
+            {
+                FontFamily = ["Noto Sans KR", "Roboto", "sans-serif"]
+            }
+        }
+    };
+
+    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
+    private void ToggleDarkMode() => _isDarkMode = !_isDarkMode;
+}

@@ -1,0 +1,165 @@
+<MudDialog>
+    <TitleContent>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudIcon Icon="@Icons.Material.Filled.PrecisionManufacturing" Color="Color.Primary" />
+            <MudText Typo="Typo.h6" Class="fw-bold">
+                @(Model.AssetId is > 0 ? $"설비 자산 수정 ({Model.AssetCode})" : "신규 설비 자산 등록 (EF Core 10)")
+            </MudText>
+        </MudStack>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="_isValid">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.AssetCode"
+                                  Label="설비 코드 (ASSET_CODE)"
+                                  Placeholder="예: AST-CNC-099"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Required="true"
+                                  RequiredError="설비 코드를 입력하세요." />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="long"
+                               @bind-Value="Model.CategoryId"
+                               Label="설비 카테고리 (CATEGORY_ID)"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Required="true">
+                        @foreach (var cat in Categories)
+                        {
+                            <MudSelectItem T="long" Value="@cat.CategoryId">@cat.CategoryName (@cat.CategoryCode)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Model.AssetName"
+                                  Label="설비명 (ASSET_NAME)"
+                                  Placeholder="예: 5축 초정밀 복합 가공기 9호"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Required="true"
+                                  RequiredError="설비명을 입력하세요." />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.ModelName"
+                                  Label="모델명 (MODEL_NAME)"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.Manufacturer"
+                                  Label="제조사 (MANUFACTURER)"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.SerialNumber"
+                                  Label="시리얼 번호 (SERIAL_NUMBER)"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="string"
+                               @bind-Value="Model.Status"
+                               Label="가동 상태 (STATUS)"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense">
+                        <MudSelectItem T="string" Value="@("RUNNING")">정상 가동 (RUNNING)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("MAINTENANCE")">계획 점검 (MAINTENANCE)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("STOPPED")">대기/정지 (STOPPED)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("FAULT")">장애/고장 (FAULT)</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.Location"
+                                  Label="설치 위치 (LOCATION)"
+                                  Placeholder="예: 제1공장 정밀가공 A구역"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Required="true"
+                                  RequiredError="설치 위치를 입력하세요." />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField T="decimal"
+                                     @bind-Value="Model.PurchaseCost"
+                                     Label="도입 금액 (원, PURCHASE_COST)"
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense"
+                                     Format="N0" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="long?"
+                               @bind-Value="Model.ManagerUserId"
+                               Label="담당 엔지니어 (MANAGER_USER_ID)"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Clearable="true">
+                        @foreach (var user in Users)
+                        {
+                            <MudSelectItem T="long?" Value="@((long?)user.UserId)">@user.UserName (@user.Position)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker Date="@Model.PurchaseDate"
+                                   DateChanged="@(d => { if (d.HasValue) Model.PurchaseDate = d.Value; })"
+                                   Label="도입 일자 (PURCHASE_DATE)"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Model.Description"
+                                  Label="설비 상세 설명 (DESCRIPTION)"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Lines="2" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@Cancel" Variant="Variant.Text">취소</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="@SubmitAsync">
+            저장 (EF Core SaveChanges)
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public AssetUpsertDto Model { get; set; } = new();
+
+    [Parameter]
+    public IReadOnlyList<AssetCategoryDto> Categories { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<UserLookupDto> Users { get; set; } = [];
+
+    private MudForm? _form;
+    private bool _isValid;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SubmitAsync()
+    {
+        if (_form is not null)
+        {
+            await _form.ValidateAsync();
+            if (!_isValid)
+            {
+                return;
+            }
+        }
+        MudDialog.Close(DialogResult.Ok(Model));
+    }
+}

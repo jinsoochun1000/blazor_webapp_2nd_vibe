@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="BlazorTutorial.Application/BlazorTutorial.Application.csproj" />
+  <Project Path="BlazorTutorial.Domain/BlazorTutorial.Domain.csproj" />
+  <Project Path="BlazorTutorial.Infrastructure/BlazorTutorial.Infrastructure.csproj" />
+  <Project Path="BlazorTutorial.Web/BlazorTutorial.Web.csproj" />
+</Solution>

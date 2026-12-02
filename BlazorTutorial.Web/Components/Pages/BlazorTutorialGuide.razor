@@ -1,0 +1,145 @@
+@page "/tutorial"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject TutorialLabViewModel VM
+@inject ISnackbar Snackbar
+
+<PageTitle>Step 4 · Blazor 아키텍처 실습실 · SmartFactory</PageTitle>
+
+<div class="tutorial-banner">
+    <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="fw-bold">
+        [Tutorial Step 4 · Blazor Web App (.NET 10) 핵심 개념 실습 &amp; 시스템 감사 로그(SYS_AUDIT_LOGS) 검증]
+    </MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">
+        Blazor의 이벤트 바인딩, 양방향 데이터 바인딩(<code>@("@bind-Value")</code>), ViewModel 의존성 주입 패턴을 실습하고, 본 앱에서 수행한 모든 작업의 감사 로그(<code>SYS_AUDIT_LOGS</code>)를 실시간으로 확인합니다.
+    </MudText>
+</div>
+
+<MudGrid Spacing="3" Class="mb-4">
+    <MudItem xs="12" md="6">
+        <MudPaper Elevation="2" Class="pa-4" Style="height:100%;">
+            <MudText Typo="Typo.h6" Class="fw-bold mb-2">
+                1. InteractiveServer 상태 &amp; 양방향 바인딩 실습
+            </MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+                비즈니스 상태를 Razor의 <code>@("@code")</code>가 아닌 <code>TutorialLabViewModel</code>에 캡슐화하여 UI와 로직을 분리한 예제입니다.
+            </MudText>
+
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-4">
+                <MudChip T="string" Color="Color.Primary" Size="Size.Large">
+                    카운터 값: @VM.InteractiveCounter
+                </MudChip>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => VM.IncrementCounter(1))">
+                    +1 증가
+                </MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="@(() => VM.IncrementCounter(5))">
+                    +5 증가
+                </MudButton>
+                <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="@VM.ResetCounter">
+                    초기화
+                </MudButton>
+            </MudStack>
+
+            <MudTextField @bind-Value="VM.TwoWayBoundText"
+                          Immediate="true"
+                          Label="실시간 양방향 바인딩 (Immediate=true)"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense" />
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+                미리보기 출력: <strong>@VM.TwoWayBoundText</strong> (글자수: @VM.TwoWayBoundText.Length)
+            </MudAlert>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="6">
+        <MudPaper Elevation="2" Class="pa-4" Style="height:100%;">
+            <MudText Typo="Typo.h6" Class="fw-bold mb-2">
+                2. rules.md 아키텍처 핵심 설계 요약
+            </MudText>
+            <MudList T="string" Dense="true">
+                <MudListItem Icon="@Icons.Material.Filled.Layers" IconColor="Color.Primary">
+                    <strong>Clean Architecture 4계층 분리:</strong> <code>Domain</code>, <code>Application</code>, <code>Infrastructure</code>, <code>Web</code> 프로젝트로 의존성 역전(DIP) 적용
+                </MudListItem>
+                <MudListItem Icon="@Icons.Material.Filled.Bolt" IconColor="Color.Secondary">
+                    <strong>Hybrid ORM (EF Core 10 + Dapper):</strong> 대량 조회·집계는 Dapper(<code>IDbConnectionFactory</code>), CUD 및 감사 로그는 EF Core 10(<code>IDbContextFactory&lt;AppDbContext&gt;</code>) 사용
+                </MudListItem>
+                <MudListItem Icon="@Icons.Material.Filled.Security" IconColor="Color.Success">
+                    <strong>SSR 로그인 + Claims 쿠키 인증:</strong> 웹사이트 첫 진입을 <code>/login</code>(SSR)으로 강제하고 <code>SYS_USERS</code>/<code>SYS_ROLES</code> 기반 권한 부여
+                </MudListItem>
+                <MudListItem Icon="@Icons.Material.Filled.WifiTethering" IconColor="Color.Warning">
+                    <strong>SignalR 실시간 알림:</strong> <code>/hubs/factory</code> 허브를 통해 센서 임계치 초과 시 전 브라우저 실시간 브로드캐스트
+                </MudListItem>
+            </MudList>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+<MudPaper Elevation="2" Class="pa-4">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
+        <div>
+            <MudText Typo="Typo.h6" Class="fw-bold">
+                3. 실시간 시스템 감사 로그 (SYS_AUDIT_LOGS)
+            </MudText>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                로그인, 로그아웃, 설비 등록/수정/삭제, 작업 오더 상태 변경 시 EF Core 10이 기록한 Oracle DB 감사 이력입니다.
+            </MudText>
+        </div>
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Refresh"
+                   OnClick="@RefreshAuditLogsAsync">
+            감사 로그 새로고침
+        </MudButton>
+    </MudStack>
+
+    <MudTable Items="@VM.AuditLogs"
+              Loading="@VM.IsLoading"
+              Dense="true"
+              Hover="true"
+              Striped="true"
+              Elevation="0">
+        <HeaderContent>
+            <MudTh>로그 ID</MudTh>
+            <MudTh>발생 시각</MudTh>
+            <MudTh>사용자</MudTh>
+            <MudTh>액션</MudTh>
+            <MudTh>대상 테이블</MudTh>
+            <MudTh>대상 식별자</MudTh>
+            <MudTh>상세 내역</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="로그 ID">@context.LogId</MudTd>
+            <MudTd DataLabel="발생 시각">@context.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</MudTd>
+            <MudTd DataLabel="사용자"><strong>@(context.UserName ?? "-")</strong></MudTd>
+            <MudTd DataLabel="액션">
+                <MudChip T="string" Size="Size.Small" Color="@GetActionColor(context.Action)">@context.Action</MudChip>
+            </MudTd>
+            <MudTd DataLabel="대상 테이블"><code>@(context.EntityName ?? "-")</code></MudTd>
+            <MudTd DataLabel="대상 식별자"><code>@(context.EntityId ?? "-")</code></MudTd>
+            <MudTd DataLabel="상세 내역">@context.Details</MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudPaper>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await VM.LoadAuditLogsAsync();
+    }
+
+    private async Task RefreshAuditLogsAsync()
+    {
+        await VM.LoadAuditLogsAsync();
+        Snackbar.Add("최신 감사 로그(SYS_AUDIT_LOGS)를 조회했습니다.", Severity.Info);
+    }
+
+    private static Color GetActionColor(string action) => action switch
+    {
+        "LOGIN" => Color.Success,
+        "LOGOUT" => Color.Default,
+        "CREATE" => Color.Primary,
+        "UPDATE" => Color.Warning,
+        "DELETE" => Color.Error,
+        _ => Color.Info
+    };
+}

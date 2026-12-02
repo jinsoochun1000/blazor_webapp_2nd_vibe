@@ -1,0 +1,291 @@
+@page "/telemetry"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@using Microsoft.AspNetCore.SignalR.Client
+@inject TelemetryViewModel VM
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Step 3 · 실시간 센서 &amp; SignalR · SmartFactory</PageTitle>
+
+<div class="tutorial-banner">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+        <div>
+            <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="fw-bold">
+                [Tutorial Step 3 · ASP.NET Core SignalR 실시간 센서 텔레메트리 &amp; 임계치 경보 브로드캐스트]
+            </MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                센서 측정값을 전송하면 EF Core 10이 <code>SENSOR_TELEMETRIES</code> 및 임계치 초과 시 <code>REALTIME_NOTIFICATIONS</code>에 기록하고, <strong>SignalR Hub(<code>/hubs/factory</code>)</strong>를 통해 접속 중인 모든 클라이언트에 즉시 푸시합니다.
+            </MudText>
+        </div>
+        <MudChip T="string"
+                 Color="@(_hubConnection?.State == HubConnectionState.Connected ? Color.Success : Color.Warning)"
+                 Variant="Variant.Filled"
+                 Icon="@Icons.Material.Filled.WifiTethering">
+            SignalR: @(_hubConnection?.State.ToString() ?? "연결 중")
+        </MudChip>
+    </MudStack>
+</div>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <MudText Typo="Typo.subtitle1" Class="fw-bold mb-3">
+        IoT 센서 데이터 시뮬레이터 (임계치 초과 시 자동 경보 발생)
+    </MudText>
+    <MudGrid Spacing="2" Class="align-center">
+        <MudItem xs="12" sm="4">
+            <MudSelect T="long"
+                       @bind-Value="VM.SelectedAssetId"
+                       Label="대상 설비 선택 (ASSETS)"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense">
+                @foreach (var asset in VM.Assets)
+                {
+                    <MudSelectItem T="long" Value="@asset.AssetId">[@asset.AssetCode] @asset.AssetName</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="3">
+            <MudSelect T="string"
+                       Value="@VM.SelectedSensorType"
+                       ValueChanged="@OnSensorTypeChanged"
+                       Label="센서 유형 (SENSOR_TYPE)"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense">
+                <MudSelectItem T="string" Value="@("TEMPERATURE")">설비 온도 (TEMPERATURE · 경보 65/75°C)</MudSelectItem>
+                <MudSelectItem T="string" Value="@("VIBRATION")">스핀들 진동 (VIBRATION · 경보 3.5/5.0 mm/s)</MudSelectItem>
+                <MudSelectItem T="string" Value="@("PRESSURE")">유압/공압 압력 (PRESSURE · 경보 7.5/9.0 bar)</MudSelectItem>
+                <MudSelectItem T="string" Value="@("CURRENT")">모터 전류 (CURRENT · 경보 42/50 A)</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="2">
+            <MudNumericField T="decimal"
+                             @bind-Value="VM.SimulatedValue"
+                             Label="측정값 (METRIC_VALUE)"
+                             Variant="Variant.Outlined"
+                             Margin="Margin.Dense"
+                             Step="0.5M" />
+        </MudItem>
+        <MudItem xs="12" sm="3" Class="d-flex gap-2">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Send"
+                       OnClick="@SendTelemetryAsync"
+                       FullWidth="true">
+                측정값 송신 (SignalR)
+            </MudButton>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Error"
+                       OnClick="@SendCriticalSpikeAsync">
+                위험치 테스트
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="7">
+        <MudPaper Elevation="2" Class="pa-4">
+            <MudText Typo="Typo.h6" Class="fw-bold mb-3">
+                실시간 센서 텔레메트리 스트림 (SENSOR_TELEMETRIES)
+            </MudText>
+            <MudTable Items="@VM.Telemetries"
+                      Loading="@VM.IsLoading"
+                      Dense="true"
+                      Hover="true"
+                      Striped="true"
+                      Elevation="0">
+                <HeaderContent>
+                    <MudTh>측정 시각</MudTh>
+                    <MudTh>설비명</MudTh>
+                    <MudTh>센서</MudTh>
+                    <MudTh>측정값</MudTh>
+                    <MudTh>임계치(주의/위험)</MudTh>
+                    <MudTh>상태</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="측정 시각">@context.RecordedAt.ToString("MM-dd HH:mm:ss")</MudTd>
+                    <MudTd DataLabel="설비명">
+                        <div class="fw-bold">@context.AssetName</div>
+                        <div style="font-size:0.74rem; color:#64748b;">@context.AssetCode</div>
+                    </MudTd>
+                    <MudTd DataLabel="센서"><code>@context.SensorType</code></MudTd>
+                    <MudTd DataLabel="측정값">
+                        <strong>@context.MetricValue</strong> @context.Unit
+                    </MudTd>
+                    <MudTd DataLabel="임계치">@context.WarningThreshold / @context.CriticalThreshold @context.Unit</MudTd>
+                    <MudTd DataLabel="상태">
+                        <MudChip T="string" Size="Size.Small" Color="@GetTelemetryColor(context.Status)">
+                            @context.Status
+                        </MudChip>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="5">
+        <MudPaper Elevation="2" Class="pa-4">
+            <MudText Typo="Typo.h6" Class="fw-bold mb-3">
+                실시간 경보/알림 센터 (REALTIME_NOTIFICATIONS)
+            </MudText>
+            <MudStack Spacing="2">
+                @foreach (var notif in VM.Notifications)
+                {
+                    <MudAlert Severity="@GetNotifSeverity(notif.NotificationType)"
+                              Variant="Variant.Outlined"
+                              Dense="true">
+                        <div class="d-flex justify-space-between align-center">
+                            <span class="fw-bold">@notif.Title</span>
+                            @if (notif.IsRead == "N")
+                            {
+                                <MudButton Size="Size.Small"
+                                           Variant="Variant.Text"
+                                           Color="Color.Primary"
+                                           OnClick="@(() => MarkReadAsync(notif.NotificationId))">
+                                    읽음 확인
+                                </MudButton>
+                            }
+                            else
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Text">확인됨</MudChip>
+                            }
+                        </div>
+                        <div style="font-size:0.82rem; margin-top:2px;">@notif.Message</div>
+                        <div style="font-size:0.72rem; opacity:0.7; margin-top:2px;">@notif.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</div>
+                    </MudAlert>
+                }
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private HubConnection? _hubConnection;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await VM.InitializeAsync();
+
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(Navigation.ToAbsoluteUri("/hubs/factory"))
+            .WithAutomaticReconnect()
+            .Build();
+
+        _hubConnection.On<TelemetryItemDto, NotificationItemDto?>("ReceiveTelemetry", async (telemetry, notification) =>
+        {
+            await InvokeAsync(() =>
+            {
+                if (VM.Telemetries.All(t => t.TelemetryId != telemetry.TelemetryId))
+                {
+                    VM.Telemetries.Insert(0, telemetry);
+                }
+
+                if (notification is not null && VM.Notifications.All(n => n.NotificationId != notification.NotificationId))
+                {
+                    VM.Notifications.Insert(0, notification);
+                    Snackbar.Add(notification.Title, notification.NotificationType == "ALERT" ? Severity.Error : Severity.Warning);
+                }
+
+                StateHasChanged();
+            });
+        });
+
+        try
+        {
+            await _hubConnection.StartAsync();
+        }
+        catch
+        {
+            // 로컬 환경에서 Hub 연결 지연 시 무시
+        }
+    }
+
+    private void OnSensorTypeChanged(string sensorType)
+    {
+        VM.SelectedSensorType = sensorType;
+        VM.SimulatedValue = sensorType switch
+        {
+            "TEMPERATURE" => 68.5m,
+            "VIBRATION" => 3.8m,
+            "PRESSURE" => 7.8m,
+            "CURRENT" => 44.0m,
+            _ => 8800m
+        };
+    }
+
+    private async Task SendTelemetryAsync()
+    {
+        try
+        {
+            var (userName, userId) = await GetCurrentActorAsync();
+            var (telemetry, notif) = await VM.SimulateAndBroadcastAsync(userName, userId);
+
+            if (VM.Telemetries.All(t => t.TelemetryId != telemetry.TelemetryId))
+            {
+                VM.Telemetries.Insert(0, telemetry);
+            }
+            if (notif is not null && VM.Notifications.All(n => n.NotificationId != notif.NotificationId))
+            {
+                VM.Notifications.Insert(0, notif);
+            }
+
+            Snackbar.Add($"센서 데이터 기록 완료: [{telemetry.AssetCode}] {telemetry.SensorType} = {telemetry.MetricValue}{telemetry.Unit} ({telemetry.Status})",
+                telemetry.Status == "CRITICAL" ? Severity.Error : telemetry.Status == "WARNING" ? Severity.Warning : Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"센서 기록 실패: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task SendCriticalSpikeAsync()
+    {
+        VM.SimulatedValue = VM.SelectedSensorType switch
+        {
+            "TEMPERATURE" => 79.4m,
+            "VIBRATION" => 5.65m,
+            "PRESSURE" => 9.6m,
+            "CURRENT" => 54.2m,
+            _ => 10500m
+        };
+        await SendTelemetryAsync();
+    }
+
+    private async Task MarkReadAsync(long notificationId)
+    {
+        await VM.MarkReadAsync(notificationId);
+        Snackbar.Add("알림을 읽음 처리했습니다.", Severity.Info);
+    }
+
+    private async Task<(string UserName, long? UserId)> GetCurrentActorAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        var name = state.User.Identity?.Name ?? "관리자";
+        var idStr = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return (name, long.TryParse(idStr, out var id) ? id : 1L);
+    }
+
+    private static Color GetTelemetryColor(string status) => status switch
+    {
+        "CRITICAL" => Color.Error,
+        "WARNING" => Color.Warning,
+        _ => Color.Success
+    };
+
+    private static Severity GetNotifSeverity(string type) => type switch
+    {
+        "ALERT" => Severity.Error,
+        "WARNING" => Severity.Warning,
+        _ => Severity.Info
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_hubConnection is not null)
+        {
+            await _hubConnection.DisposeAsync();
+        }
+    }
+}
